@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Global X B2B — Raw Materials RFQ Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased">
+
+  <!-- Navbar -->
+  <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center space-x-2">
+        <div class="w-8 h-8 rounded bg-emerald-500 flex items-center justify-center font-bold text-slate-900">GX</div>
+        <div>
+          <h1 class="text-lg font-bold leading-tight">Global X B2B</h1>
+          <p class="text-[11px] text-slate-300">Pakistan Raw Materials Brokerage</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="openRfqModal('')" class="bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-semibold text-xs sm:text-sm px-3 py-1.5 rounded-lg transition">
+          Request Quote
+        </button>
+        <button id="adminBtn" onclick="openAdminView()" class="border border-slate-600 hover:border-slate-400 text-xs sm:text-sm px-3 py-1.5 rounded-lg transition">
+          Admin Login
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Setup Warning Banner (hides once key is pasted) -->
+  <div id="setupBanner" class="hidden bg-amber-100 border-b border-amber-300 text-amber-900 text-xs px-4 py-2 text-center">
+    Demo mode: Please paste your <strong>sb_publishable_...</strong> key inside <code>SUPABASE_KEY</code> in this HTML file to connect to your live Supabase database.
+  </div>
+
+  <!-- Main Client View -->
+  <main id="clientView" class="max-w-6xl mx-auto px-4 py-6">
+    <!-- Hero -->
+    <section class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <span class="inline-block bg-emerald-50 text-emerald-700 text-xs font-semibold px-2.5 py-1 rounded-full mb-2">Direct Factory & Mandi Rates</span>
+        <h2 class="text-2xl sm:text-3xl font-bold text-slate-900">Daily Essentials & Raw Materials at Best Rates</h2>
+        <p class="text-slate-600 text-sm mt-1">Submit an RFQ (Request for Quote) for updated daily market pricing across Pakistan.</p>
+      </div>
+      <button onclick="openRfqModal('')" class="bg-slate-900 hover:bg-slate-800 text-white font-semibold px-5 py-3 rounded-xl text-sm whitespace-nowrap transition">
+        + Custom Material RFQ
+      </button>
+    </section>
+
+    <!-- Search & Category Filters -->
+    <div class="mb-4 flex flex-col sm:flex-row gap-3">
+      <input id="searchInput" type="text" placeholder="Search raw materials (e.g. Sugar, Caustic Soda, Cartons)..."
+        oninput="renderMaterials()"
+        class="w-full sm:w-80 px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+      <div id="categoryFilters" class="flex gap-2 overflow-x-auto pb-1">
+        <!-- Buttons injected by JS -->
+      </div>
+    </div>
+
+    <!-- Materials Grid -->
+    <div id="materialsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <!-- Cards injected by JS -->
+    </div>
+  </main>
+
+  <!-- Admin Dashboard View -->
+  <section id="adminView" class="hidden max-w-6xl mx-auto px-4 py-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <div>
+        <h2 class="text-2xl font-bold text-slate-900">Admin Panel</h2>
+        <p class="text-xs text-slate-500">Manage RFQs, Suppliers & Inventory</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="showClientView()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg">Back to Catalog</button>
+        <button onclick="handleLogout()" class="bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg">Sign Out</button>
+      </div>
+    </div>
+
+    <!-- Admin Tabs -->
+    <div class="flex gap-2 border-b border-slate-200 mb-5">
+      <button onclick="switchAdminTab('orders')" id="tab-orders" class="px-4 py-2 text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700">Orders / RFQs</button>
+      <button onclick="switchAdminTab('suppliers')" id="tab-suppliers" class="px-4 py-2 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700">Suppliers</button>
+      <button onclick="switchAdminTab('materials')" id="tab-materials" class="px-4 py-2 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700">Materials</button>
+    </div>
+
+    <!-- Orders Tab -->
+    <div id="admin-orders" class="space-y-4">
+      <div id="ordersList" class="space-y-3"></div>
+    </div>
+
+    <!-- Suppliers Tab -->
+    <div id="admin-suppliers" class="hidden space-y-5">
+      <form onsubmit="addSupplier(event)" class="bg-white p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-5 gap-3">
+        <input id="supName" required placeholder="Supplier Name" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input id="supPhone" required placeholder="WhatsApp (e.g. 923001234567)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input id="supCity" required placeholder="City (e.g. Karachi)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input id="supCat" required placeholder="Specialty Category" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg px-4 py-2 text-sm">+ Add Supplier</button>
+      </form>
+      <div id="suppliersList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </div>
+
+    <!-- Materials Tab -->
+    <div id="admin-materials" class="hidden space-y-5">
+      <form onsubmit="addMaterial(event)" class="bg-white p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-5 gap-3">
+        <input id="matName" required placeholder="Material Name" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <select id="matCat" required class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="Food & Grocery Staples">Food & Grocery Staples</option>
+          <option value="Packaging Materials">Packaging Materials</option>
+          <option value="Cleaning & Soap Chemicals">Cleaning & Soap Chemicals</option>
+          <option value="Textile & Garment">Textile & Garment</option>
+          <option value="Construction Essentials">Construction Essentials</option>
+        </select>
+        <input id="matUnit" required placeholder="Unit (e.g. 50kg Bag)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input id="matMoq" required placeholder="MOQ (e.g. 10 Bags)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg px-4 py-2 text-sm">+ Add Material</button>
+      </form>
+      <div id="adminMaterialsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </div>
+  </section>
+
+  <!-- RFQ Modal -->
+  <div id="rfqModal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl relative">
+      <button onclick="closeRfqModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+      <h3 class="text-xl font-bold text-slate-900 mb-1">Request for Quote (RFQ)</h3>
+      <p class="text-xs text-slate-500 mb-4">We will send you today's best market rate on WhatsApp.</p>
+      <form onsubmit="submitRfq(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Material Name</label>
+          <input id="rfqMaterial" required type="text" placeholder="e.g. Sugar / Caustic Soda / Cartons" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Quantity</label>
+            <input id="rfqQty" required type="text" placeholder="e.g. 50 Bags" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Delivery City</label>
+            <input id="rfqCity" required list="pkCities" placeholder="Karachi" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            <datalist id="pkCities">
+              <option value="Karachi"></option>
+              <option value="Lahore"></option>
+              <option value="Islamabad"></option>
+              <option value="Rawalpindi"></option>
+              <option value="Faisalabad"></option>
+              <option value="Multan"></option>
+              <option value="Gujranwala"></option>
+              <option value="Peshawar"></option>
+              <option value="Quetta"></option>
+            </datalist>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Your Name / Business Name</label>
+          <input id="rfqName" required type="text" placeholder="e.g. Ali Traders" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">WhatsApp / Phone Number</label>
+          <input id="rfqPhone" required type="tel" placeholder="e.g. 03001234567" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <button id="rfqSubmitBtn" type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 rounded-xl text-sm transition">
+          Submit RFQ
+        </button>
+      </form>
+      <div id="rfqSuccess" class="hidden mt-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- Admin Login Modal -->
+  <div id="loginModal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl relative">
+      <button onclick="document.getElementById('loginModal').classList.add('hidden')" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+      <h3 class="text-xl font-bold text-slate-900 mb-1">Admin Login</h3>
+      <p class="text-xs text-slate-500 mb-4">Sign in with your Supabase Admin account.</p>
+      <form onsubmit="handleLogin(event)" class="space-y-3">
+        <input id="loginEmail" required type="email" placeholder="Admin Email" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input id="loginPassword" required type="password" placeholder="Password" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <p id="loginError" class="text-xs text-rose-600 hidden"></p>
+        <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // 1. SUPABASE CONFIG
+    const SUPABASE_URL = 'https://hsthyumqqakmnaahgkfr.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_vrB5cZSDGji2VE1wF-ebQw_9Wld9aIr';
+
+    const isConfigured = SUPABASE_KEY && SUPABASE_KEY !== 'YOUR_SB_PUBLISHABLE_KEY_HERE';
+    const supabaseClient = isConfigured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+    if (!isConfigured) {
+      document.getElementById('setupBanner').classList.remove('hidden');
+    }
+
+    const CATEGORIES = [
+      'All',
+      'Food & Grocery Staples',
+      'Packaging Materials',
+      'Cleaning & Soap Chemicals',
+      'Textile & Garment',
+      'Construction Essentials'
+    ];
+
+    const FALLBACK_MATERIALS = [
+      { id: 'd1', name: 'White Refined Sugar', category: 'Food & Grocery Staples', unit: '50kg Bag', moq: '10 Bags' },
+      { id: 'd2', name: 'Corrugated Carton Boxes', category: 'Packaging Materials', unit: 'Piece', moq: '500 Pcs' },
+      { id: 'd3', name: 'Caustic Soda Flakes (99%)', category: 'Cleaning & Soap Chemicals', unit: '25kg Bag', moq: '5 Bags' },
+      { id: 'd4', name: 'Cotton Yarn (20/1 Carded)', category: 'Textile & Garment', unit: 'Bag (100 lbs)', moq: '2 Bags' },
+      { id: 'd5', name: 'OPC Cement Grade 53', category: 'Construction Essentials', unit: '50kg Bag', moq: '50 Bags' }
+    ];
+
+    let materials = [];
+    let suppliers = [];
+    let orders = [];
+    let selectedCategory = 'All';
+
+    async function init() {
+      renderCategoryFilters();
+      await loadMaterials();
+      if (supabaseClient) {
+        const { data } = await supabaseClient.auth.getSession();
+        if (data?.session) {
+          document.getElementById('adminBtn').textContent = 'Admin Panel';
+        }
+      }
+    }
+
+    function renderCategoryFilters() {
+      const container = document.getElementById('categoryFilters');
+      container.innerHTML = CATEGORIES.map(cat => {
+        const active = cat === selectedCategory;
+        return `<button onclick="selectCategory('${cat}')"
+          class="px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+            active ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+          }">${cat}</button>`;
+      }).join('');
+    }
+
+    function selectCategory(cat) {
+      selectedCategory = cat;
+      renderCategoryFilters();
+      renderMaterials();
+    }
+
+    async function loadMaterials() {
+      if (!supabaseClient) {
+        materials = FALLBACK_MATERIALS;
+        renderMaterials();
+        return;
+      }
+      const { data, error } = await supabaseClient.from('materials').select('*').order('created_at', { ascending: false });
+      materials = (!error && data && data.length > 0) ? data : FALLBACK_MATERIALS;
+      renderMaterials();
+    }
+
+    function renderMaterials() {
+      const q = document.getElementById('searchInput').value.toLowerCase();
+      const filtered = materials.filter(m => {
+        const matchCat = selectedCategory === 'All' || m.category === selectedCategory;
+        const matchText = (m.name || '').toLowerCase().includes(q) || (m.category || '').toLowerCase().includes(q);
+        return matchCat && matchText;
+      });
+      const grid = document.getElementById('materialsGrid');
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-10 text-slate-500 text-sm bg-white rounded-xl border border-slate-200">No materials found. Click "+ Custom Material RFQ" to request anything!</div>`;
+        return;
+      }
+      grid.innerHTML = filtered.map(m => `
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between hover:shadow-md transition">
+          <div>
+            <span class="inline-block text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md mb-2">${m.category || 'General'}</span>
+            <h3 class="text-base font-bold text-slate-900">${m.name}</h3>
+            <div class="mt-3 flex items-center gap-4 text-xs text-slate-600">
+              <span><strong>Unit:</strong> ${m.unit || '-'}</span>
+              <span><strong>MOQ:</strong> ${m.moq || '-'}</span>
+            </div>
+          </div>
+          <button onclick="openRfqModal('${(m.name || '').replace(/'/g, "\\'")}')"
+            class="mt-4 w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2 rounded-xl text-xs transition">
+            Request Quote (RFQ)
+          </button>
+        </div>
+      `).join('');
+    }
+
+    // RFQ Modal
+    function openRfqModal(materialName) {
+      document.getElementById('rfqMaterial').value = materialName || '';
+      document.getElementById('rfqSuccess').classList.add('hidden');
+      document.getElementById('rfqModal').classList.remove('hidden');
+    }
+
+    function closeRfqModal() {
+      document.getElementById('rfqModal').classList.add('hidden');
+    }
+
+    async function submitRfq(e) {
+      e.preventDefault();
+      const btn = document.getElementById('rfqSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Submitting...';
+
+      const payload = {
+        material_name: document.getElementById('rfqMaterial').value.trim(),
+        quantity: document.getElementById('rfqQty').value.trim(),
+        delivery_city: document.getElementById('rfqCity').value.trim(),
+        client_name: document.getElementById('rfqName').value.trim(),
+        client_phone: document.getElementById('rfqPhone').value.trim(),
+        status: 'Pending RFQ'
+      };
+
+      const successBox = document.getElementById('rfqSuccess');
+      if (supabaseClient) {
+        const { error } = await supabaseClient.from('orders').insert([payload]);
+        if (error) {
+          alert('Error submitting RFQ: ' + error.message);
+          btn.disabled = false;
+          btn.textContent = 'Submit RFQ';
+          return;
+        }
+      }
+
+      successBox.innerHTML = `<strong>RFQ Received!</strong> We have logged your request for <strong>${payload.quantity}</strong> of <strong>${payload.material_name}</strong> (${payload.delivery_city}). We will WhatsApp you shortly.`;
+      successBox.classList.remove('hidden');
+      e.target.reset();
+      btn.disabled = false;
+      btn.textContent = 'Submit RFQ';
+    }
+
+    // Admin Auth
+    async function openAdminView() {
+      if (!supabaseClient) {
+        alert('Please paste your sb_publishable_... key in the code first to use Admin Login.');
+        return;
+      }
+      const { data } = await supabaseClient.auth.getSession();
+      if (data?.session) {
+        showAdminDashboard();
+      } else {
+        document.getElementById('loginModal').classList.remove('hidden');
+      }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('loginError');
+      errEl.classList.add('hidden');
+      const { error } = await supabaseClient.auth.signInWithPassword({
+        email: document.getElementById('loginEmail').value.trim(),
+        password: document.getElementById('loginPassword').value
+      });
+      if (error) {
+        errEl.textContent = error.message;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      document.getElementById('loginModal').classList.add('hidden');
+      document.getElementById('adminBtn').textContent = 'Admin Panel';
+      showAdminDashboard();
+    }
+
+    async function handleLogout() {
+      if (supabaseClient) await supabaseClient.auth.signOut();
+      document.getElementById('adminBtn').textContent = 'Admin Login';
+      showClientView();
+    }
+
+    function showClientView() {
+      document.getElementById('adminView').classList.add('hidden');
+      document.getElementById('clientView').classList.remove('hidden');
+      loadMaterials();
+    }
+
+    async function showAdminDashboard() {
+      document.getElementById('clientView').classList.add('hidden');
+      document.getElementById('adminView').classList.remove('hidden');
+      await Promise.all([loadSuppliers(), loadOrders(), loadMaterials()]);
+      renderAdminMaterials();
+    }
+
+    function switchAdminTab(tab) {
+      ['orders', 'suppliers', 'materials'].forEach(t => {
+        document.getElementById(`admin-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-${t}`);
+        btn.classList.toggle('border-emerald-600', t === tab);
+        btn.classList.toggle('text-emerald-700', t === tab);
+        btn.classList.toggle('border-transparent', t !== tab);
+        btn.classList.toggle('text-slate-500', t !== tab);
+      });
+    }
+
+    // Suppliers
+    async function loadSuppliers() {
+      const { data } = await supabaseClient.from('suppliers').select('*').order('created_at', { ascending: false });
+      suppliers = data || [];
+      renderSuppliers();
+    }
+
+    function renderSuppliers() {
+      const el = document.getElementById('suppliersList');
+      if (suppliers.length === 0) {
+        el.innerHTML = `<p class="text-sm text-slate-500 col-span-full">No suppliers added yet.</p>`;
+        return;
+      }
+      el.innerHTML = suppliers.map(s => `
+        <div class="bg-white p-4 rounded-xl border border-slate-200 flex justify-between items-start">
+          <div>
+            <h4 class="font-bold text-sm text-slate-900">${s.name}</h4>
+            <p class="text-xs text-slate-600">${s.specialty_category || ''} • ${s.city || ''}</p>
+            <p class="text-xs text-emerald-700 font-medium mt-1">${s.phone}</p>
+          </div>
+          <button onclick="deleteSupplier('${s.id}')" class="text-rose-500 hover:text-rose-700 text-xs font-semibold">Delete</button>
+        </div>
+      `).join('');
+    }
+
+    async function addSupplier(e) {
+      e.preventDefault();
+      const { error } = await supabaseClient.from('suppliers').insert([{
+        name: document.getElementById('supName').value.trim(),
+        phone: document.getElementById('supPhone').value.trim(),
+        city: document.getElementById('supCity').value.trim(),
+        specialty_category: document.getElementById('supCat').value.trim()
+      }]);
+      if (error) return alert(error.message);
+      e.target.reset();
+      await loadSuppliers();
+      renderOrders();
+    }
+
+    async function deleteSupplier(id) {
+      if (!confirm('Delete this supplier?')) return;
+      await supabaseClient.from('suppliers').delete().eq('id', id);
+      await loadSuppliers();
+      renderOrders();
+    }
+
+    // Materials (Admin)
+    function renderAdminMaterials() {
+      const el = document.getElementById('adminMaterialsList');
+      el.innerHTML = materials.map(m => `
+        <div class="bg-white p-4 rounded-xl border border-slate-200 flex justify-between items-start">
+          <div>
+            <h4 class="font-bold text-sm text-slate-900">${m.name}</h4>
+            <p class="text-xs text-slate-600">${m.category}</p>
+            <p class="text-xs text-slate-500 mt-1">Unit: ${m.unit} | MOQ: ${m.moq}</p>
+          </div>
+          <button onclick="deleteMaterial('${m.id}')" class="text-rose-500 hover:text-rose-700 text-xs font-semibold">Delete</button>
+        </div>
+      `).join('');
+    }
+
+    async function addMaterial(e) {
+      e.preventDefault();
+      const { error } = await supabaseClient.from('materials').insert([{
+        name: document.getElementById('matName').value.trim(),
+        category: document.getElementById('matCat').value,
+        unit: document.getElementById('matUnit').value.trim(),
+        moq: document.getElementById('matMoq').value.trim()
+      }]);
+      if (error) return alert(error.message);
+      e.target.reset();
+      await loadMaterials();
+      renderAdminMaterials();
+    }
+
+    async function deleteMaterial(id) {
+      if (!confirm('Delete this material?')) return;
+      await supabaseClient.from('materials').delete().eq('id', id);
+      await loadMaterials();
+      renderAdminMaterials();
+    }
+
+    // Orders
+    async function loadOrders() {
+      const { data } = await supabaseClient.from('orders').select('*').order('created_at', { ascending: false });
+      orders = data || [];
+      renderOrders();
+    }
+
+    function cleanWaPhone(phone) {
+      let digits = (phone || '').replace(/\D/g, '');
+      if (digits.startsWith('03')) digits = '92' + digits.slice(1);
+      return digits;
+    }
+
+    function renderOrders() {
+      const el = document.getElementById('ordersList');
+      if (orders.length === 0) {
+        el.innerHTML = `<div class="bg-white p-6 rounded-xl border border-slate-200 text-center text-sm text-slate-500">No RFQs received yet.</div>`;
+        return;
+      }
+      el.innerHTML = orders.map(o => {
+        const profit = (Number(o.client_quote || 0) - Number(o.supplier_cost || 0));
+        const sup = suppliers.find(s => s.id === o.assigned_supplier_id);
+        const supWaMsg = encodeURIComponent(`Assalam-o-Alaikum ${sup ? sup.name : ''}, Global X B2B RFQ:\nMaterial: ${o.material_name}\nQty: ${o.quantity}\nDelivery City: ${o.delivery_city}\nPlease share your best rate.`);
+        const clientWaMsg = encodeURIComponent(`Assalam-o-Alaikum ${o.client_name}, your Global X B2B Quote:\nMaterial: ${o.material_name}\nQty: ${o.quantity}\nQuoted Rate/Total: PKR ${o.client_quote || 'TBD'}\nDelivery City: ${o.delivery_city}`);
+
+        return `
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex flex-wrap justify-between items-start gap-2">
+              <div>
+                <h4 class="font-bold text-slate-900">${o.material_name} — <span class="text-emerald-700">${o.quantity}</span></h4>
+                <p class="text-xs text-slate-600">${o.client_name} (${o.client_phone}) • City: <strong>${o.delivery_city}</strong></p>
+              </div>
+              <select onchange="updateOrder('${o.id}', { status: this.value })" class="text-xs font-semibold border border-slate-300 rounded-lg px-2 py-1 bg-slate-50">
+                ${['Pending RFQ', 'Quoted', 'Dispatched', 'Completed'].map(st => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+              <select onchange="updateOrder('${o.id}', { assigned_supplier_id: this.value || null })" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                <option value="">Assign Supplier...</option>
+                ${suppliers.map(s => `<option value="${s.id}" ${o.assigned_supplier_id === s.id ? 'selected' : ''}>${s.name} (${s.city})</option>`).join('')}
+              </select>
+              <input type="number" placeholder="Supplier Cost (PKR)" value="${o.supplier_cost || ''}"
+                onblur="updateOrder('${o.id}', { supplier_cost: this.value })"
+                class="border border-slate-300 rounded-lg px-2 py-1.5" />
+              <input type="number" placeholder="Client Quote (PKR)" value="${o.client_quote || ''}"
+                onblur="updateOrder('${o.id}', { client_quote: this.value })"
+                class="border border-slate-300 rounded-lg px-2 py-1.5" />
+              <div class="flex items-center px-2 py-1.5 bg-slate-50 rounded-lg border border-slate-200 font-semibold ${profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}">
+                Margin: PKR ${profit.toLocaleString()}
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              ${sup ? `<a href="https://wa.me/${cleanWaPhone(sup.phone)}?text=${supWaMsg}" target="_blank" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">WhatsApp Supplier (${sup.name})</a>` : ''}
+              <a href="https://wa.me/${cleanWaPhone(o.client_phone)}?text=${clientWaMsg}" target="_blank" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">WhatsApp Client Quote</a>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function updateOrder(id, fields) {
+      const { error } = await supabaseClient.from('orders').update(fields).eq('id', id);
+      if (error) return alert('Update failed: ' + error.message);
+      await loadOrders();
+    }
+
+    init();
+  </script>
+</body>
+</html>
